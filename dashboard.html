@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PhishyLens</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app-shell">
+
+ <!-- ─── TOPBAR ─────────────────────────────────────── -->
+<style>
+  .glitch {
+    position: relative;
+    display: inline-block;
+  }
+  .glitch::before,
+  .glitch::after {
+    content: attr(data-text);
+    position: absolute;
+    left: 0; top: 0;
+    width: 100%;
+    overflow: hidden;
+  }
+  .glitch::before {
+    color: #f85149;
+    animation: glitch-top 2.5s infinite;
+    clip-path: polygon(0 0, 100% 0, 100% 40%, 0 40%);
+  }
+  .glitch::after {
+    color: #388bfd;
+    animation: glitch-bot 2.5s infinite;
+    clip-path: polygon(0 60%, 100% 60%, 100% 100%, 0 100%);
+  }
+  @keyframes glitch-top {
+    0%,80%,100%  { transform: translate(0); opacity: 0; }
+    82%          { transform: translate(-2px, -1px); opacity: 1; }
+    84%          { transform: translate(2px,  1px); opacity: 1; }
+    86%          { transform: translate(0); opacity: 0; }
+  }
+  @keyframes glitch-bot {
+    0%,83%,100%  { transform: translate(0); opacity: 0; }
+    85%          { transform: translate(2px, 1px); opacity: 1; }
+    87%          { transform: translate(-2px,-1px); opacity: 1; }
+    89%          { transform: translate(0); opacity: 0; }
+  }
+
+  .glitch-fish {
+    display: inline-block;
+    animation: fish-shake 4s infinite;
+  }
+  @keyframes fish-shake {
+    0%,90%,100% { transform: translate(0) skewX(0deg); filter: none; }
+    92%         { transform: translate(-2px, 0) skewX(-5deg); filter: hue-rotate(90deg); }
+    94%         { transform: translate(2px, 0) skewX(5deg);  filter: hue-rotate(180deg); }
+    96%         { transform: translate(-1px,0) skewX(0deg);  filter: hue-rotate(270deg); }
+    98%         { transform: translate(0); filter: none; }
+  }
+
+  .dreaith-glitch {
+    position: relative;
+    display: inline-block;
+    letter-spacing: 2px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text3);
+    animation: dreaith-flicker 5s infinite;
+  }
+  @keyframes dreaith-flicker {
+    0%,88%,100% { opacity: 1; text-shadow: none; }
+    90%         { opacity: .4; text-shadow: 2px 0 #f85149, -2px 0 #388bfd; }
+    92%         { opacity: 1; text-shadow: -1px 0 #388bfd; }
+    94%         { opacity: .6; text-shadow: 1px 0 #f85149; }
+    96%         { opacity: 1; text-shadow: none; }
+  }
+</style>
+
+<header class="topbar">
+  <div class="topbar-brand">
+    <span class="glitch-fish" style="font-size:18px;letter-spacing:1px;">𓆝.🐟︎°•</span>
+    <span class="glitch" data-text="PhishyLens" style="font-weight:700;letter-spacing:-.3px;">PhishyLens</span>
+  </div>
+
+  <div class="topbar-right">
+    <span class="dreaith-glitch">⊹ ࣪ ﹏𓊝﹏𓂁﹏⊹ ࣪ ˖ D r e a i t h ⊹ ࣪ ﹏𓊝﹏𓂁﹏⊹ ࣪ ˖</span>
+  </div>
+</header>
+  </header>
+
+  <!-- ─── SIDEBAR ─────────────────────────────────────── -->
+  <aside class="sidebar">
+    <nav class="sidebar-nav">
+      <span class="nav-label">Analysis</span>
+      <button class="nav-item active" onclick="showMainView()">
+        <span class="nav-icon"></span> New Analysis
+      </button>
+
+      <span class="nav-label">Workspace</span>
+      <button class="nav-item" onclick="showStats()">
+        <span class="nav-icon"></span> Statistics
+        <span class="nav-badge" id="js-total-count">0</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-history">
+      <div class="history-header">
+        <span class="history-title">Scan History</span>
+      </div>
+      <input class="history-search" type="text" placeholder="Search history..." id="js-history-search" oninput="filterHistory(this.value)">
+      <div class="history-list" id="js-history-list">
+        <div style="font-size:11px;color:var(--text3);padding:8px 4px;">No scans yet.</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ─── MAIN ─────────────────────────────────────────── -->
+  <main class="main">
+
+    <!-- Analysis Form -->
+    <div class="analysis-form">
+      <div class="form-header">
+        <span style="font-size:16px"></span>
+        <span class="form-title">Start Analysis</span>
+        <span class="form-subtitle" id="js-scan-id-label"></span>
+      </div>
+
+      <div class="analysis-tabs">
+        <button class="tab-btn active" onclick="switchTab('url',this)"> URL</button>
+        <button class="tab-btn" onclick="switchTab('email',this)"> Email</button>
+        <button class="tab-btn" onclick="switchTab('hash',this)"> Hash</button>
+        <button class="tab-btn" onclick="switchTab('ip',this)"> IP Address</button>
+      </div>
+
+      <div id="tab-url" class="tab-panel active">
+        <div class="input-row">
+          <input class="input-field" type="text" id="url-input" placeholder="https://suspicious-site.example.com" />
+          <button class="btn-analyze" id="url-btn" onclick="runAnalysis('url')">
+            <span class="btn-text">Analyze</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="tab-email" class="tab-panel">
+        <div class="input-row">
+          <textarea class="input-field" id="email-input" placeholder="Paste raw email headers and body here..."></textarea>
+          <button class="btn-analyze" id="email-btn" onclick="runAnalysis('email')">
+            <span class="btn-text">Analyze</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="tab-hash" class="tab-panel">
+        <div class="input-row">
+          <input class="input-field" type="text" id="hash-input" placeholder="MD5, SHA-1, or SHA-256 hash" />
+          <button class="btn-analyze" id="hash-btn" onclick="runAnalysis('hash')">
+            <span class="btn-text">Analyze</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="tab-ip" class="tab-panel">
+        <div class="input-row">
+          <input class="input-field" type="text" id="ip-input" placeholder="192.168.1.1 or 8.8.8.8" />
+          <button class="btn-analyze" id="ip-btn" onclick="runAnalysis('ip')">
+            <span class="btn-text">Analyze</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Analysis Pipeline -->
+    <div class="pipeline-bar" id="js-pipeline">
+      <div class="pipeline-steps" id="js-pipeline-steps"></div>
+    </div>
+
+    <!-- Results -->
+    <div class="results-area" id="js-results">
+      <div class="empty-state">
+        <div class="empty-icon"></div>
+        <div class="empty-title">No active analysis</div>
+        <div class="empty-sub">Submit a URL, email, hash, or IP address to begin threat analysis.</div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ─── RIGHT PANEL ──────────────────────────────────── -->
+  <aside class="right-panel">
+
+    <div class="panel-section">
+      <div class="panel-title"> Statistics</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-num" id="js-stat-total">0</div>
+          <div class="stat-label">Total Scans</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num red" id="js-stat-malicious">0</div>
+          <div class="stat-label">Malicious</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num yellow" id="js-stat-suspicious">0</div>
+          <div class="stat-label">Suspicious</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num green" id="js-stat-benign">0</div>
+          <div class="stat-label">Benign</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title"> Live Activity</div>
+    </div>
+    <div class="activity-feed" id="js-activity-feed">
+      <div class="activity-item">
+        <div class="activity-dot blue"></div>
+        <div class="activity-text">System ready. Submit an indicator to begin analysis.</div>
+        <div class="activity-time">Now</div>
+      </div>
+    </div>
+
+    <div class="panel-section" style="border-top:1px solid var(--border);">
+      <div class="panel-title"> Analyst Tools</div>
+
+      <div class="tool-group">
+        <div class="tool-label">Decode / Deobfuscate</div>
+        <input class="tool-input" id="decode-input" type="text" placeholder="Base64, Hex, URL-encoded...">
+        <button class="btn-tool" onclick="runTool('decode')">Decode</button>
+        <div class="tool-result" id="decode-result"></div>
+      </div>
+
+      <div class="tool-group">
+        <div class="tool-label">IOC Extractor</div>
+        <textarea class="tool-input" id="extract-input" placeholder="Paste raw text..." style="height:50px;resize:none;"></textarea>
+        <button class="btn-tool" onclick="runTool('extract')">Extract IOCs</button>
+        <div class="tool-result" id="extract-result"></div>
+      </div>
+
+      <div class="tool-group">
+        <div class="tool-label">Hash Lookup</div>
+        <input class="tool-input" id="hashcrack-input" type="text" placeholder="MD5 / SHA1 hash...">
+        <button class="btn-tool" onclick="runTool('hashcrack')">Lookup</button>
+        <div class="tool-result" id="hashcrack-result"></div>
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<div id="toast"></div>
+
+<script src="/static/script.js"></script>
+</body>
+</html>
