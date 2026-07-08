@@ -10,7 +10,7 @@ from utils.threat_intel       import lookup_ip
 
 app = Flask(__name__, static_folder='static', template_folder='.')
 
-DB_PATH = os.getenv('DB_PATH', 'cases.db')
+DB_PATH = os.getenv('DB_PATH', '/tmp/cases.db' if os.getenv('VERCEL') else 'cases.db')
 
 # ─── DATABASE ────────────────────────────────────────────────
 def get_db():
@@ -341,8 +341,12 @@ def ai_analyze():
     return jsonify({'analysis': analysis})
 
 # ─── MAIN ────────────────────────────────────────────────────
+# init_db() must run on import too, not just when run directly —
+# Vercel (and other serverless platforms) import `app` without
+# ever executing the __main__ block below.
+init_db()
+
 if __name__ == '__main__':
-    init_db()
     port  = int(os.getenv('PORT', 5000))
     debug = os.getenv('FLASK_DEBUG', '0') == '1'
     print(f"[PhishyLens] Threat Intelligence Workbench — http://localhost:{port}")
