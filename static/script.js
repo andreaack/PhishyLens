@@ -1,5 +1,5 @@
 'use strict';
-// PhishyLens v2 — Threat Intelligence Workbench
+// PhishyLens v2: Threat Intelligence Workbench
 
 // ─── STATE ─────────────────────────────────────────────────────
 let currentTab   = 'url';
@@ -65,7 +65,7 @@ async function runAnalysis(mode) {
   btn.innerHTML = '<span class="spinner"></span> Analyzing…';
 
   setTicker('Running ' + mode.toUpperCase() + ' analysis on: ' + val.substring(0, 60) + '…');
-  addActivity('blue', 'Starting ' + mode.toUpperCase() + ' analysis: ' + val.substring(0, 40) + '…');
+  addActivity('blue', 'Starting ' + mode.toUpperCase() + ' analysis: ' + activityLabel(val), { module: mode });
 
   const pipelinePromise = animatePipeline(mode);
 
@@ -82,7 +82,7 @@ async function runAnalysis(mode) {
 
     if (!res.ok) {
       toast('Error: ' + (json.error || 'Analysis failed'));
-      addActivity('red', 'Analysis error: ' + (json.error || 'Unknown error'));
+      addActivity('red', 'Analysis error: ' + (json.error || 'Unknown error'), { module: mode });
       return;
     }
 
@@ -95,15 +95,16 @@ async function runAnalysis(mode) {
     const verdict = currentResult.verdict;
     const score   = currentResult.score;
     const dotColor = verdict === 'MALICIOUS' ? 'red' : verdict === 'SUSPICIOUS' ? 'yellow' : 'green';
-    addActivity(dotColor, `${mode.toUpperCase()} analysis complete: ${verdict} (${score}%)`);
-    setTicker(`Last scan: ${val.substring(0,40)} — ${verdict} at ${score}%`);
+    addActivity(dotColor, `${mode.toUpperCase()} analysis complete: ${verdict} (${score}%) · ${activityLabel(val)}`,
+                { module: mode, result: currentResult });
+    setTicker(`Last scan: ${val.substring(0,40)} · ${verdict} at ${score}%`);
 
     document.getElementById('js-scan-id-label').textContent =
       currentResult.scan_id ? 'Scan ID: ' + currentResult.scan_id : '';
 
   } catch (e) {
     toast('Network error: ' + e.message);
-    addActivity('red', 'Network error: ' + e.message);
+    addActivity('red', 'Network error: ' + e.message, { module: mode });
   } finally {
     btn.disabled = false;
     btn.innerHTML = '<span class="btn-text">Analyze</span>';
@@ -112,6 +113,7 @@ async function runAnalysis(mode) {
 
 // ─── RESULT RENDERING ────────────────────────────────────────────
 function renderResult(r) {
+  setActiveNav(document.getElementById('nav-main'));
   const el = document.getElementById('js-results');
   const verdict = normalizeVerdict(r.verdict);
   const score   = r.score || 0;
@@ -143,10 +145,11 @@ function renderResult(r) {
         <div class="meta-grid">
           <div class="meta-item"><div class="meta-key">Mode</div><div class="meta-val">${r.mode?.toUpperCase() || ''}</div></div>
           <div class="meta-item"><div class="meta-key">Risk Score</div><div class="meta-val">${score}%</div></div>
-          <div class="meta-item"><div class="meta-key">Confidence</div><div class="meta-val">${r.confidence || '—'}%</div></div>
-          <div class="meta-item"><div class="meta-key">Duration</div><div class="meta-val">${r.duration_ms || '—'}ms</div></div>
+          <div class="meta-item"><div class="meta-key">Confidence</div><div class="meta-val">${r.confidence != null ? r.confidence + '%' : 'n/a'}</div></div>
+          <div class="meta-item"><div class="meta-key">Duration</div><div class="meta-val">${r.duration_ms != null ? r.duration_ms + ' ms' : 'n/a'}</div></div>
           <div class="meta-item"><div class="meta-key">Timestamp</div><div class="meta-val">${now}</div></div>
-          ${r.scan_id ? `<div class="meta-item"><div class="meta-key">Scan ID</div><div class="meta-val">${r.scan_id}</div></div>` : ''}
+          ${r.scan_id ? `<div class="meta-item"><div class="meta-key">Scan ID</div><div class="meta-val">${escHtml(r.scan_id)}</div></div>` : ''}
+          ${r.case_number ? `<div class="meta-item"><div class="meta-key">Case</div><div class="meta-val">${escHtml(r.case_number)}</div></div>` : ''}
         </div>
       </div>
       <div class="overview-action">
@@ -188,7 +191,7 @@ function renderResult(r) {
         <span class="section-chevron">›</span>
       </div>
       <div class="section-body">
-        ${renderScoreBreakdown(r.risk_breakdown || [])}
+        ${renderScoreBreakdown(r.risk_breakdown || [], score)}
       </div>
     </div>
 
@@ -223,6 +226,8 @@ function renderResult(r) {
 
 
 function renderExecSummary(r) {
+  if (r.exec_summary && r.exec_summary.headline) return renderStructuredSummary(r.exec_summary, r.verdict) + aiSectionHtml();
+  // fallback for results saved before exec_summary existed
   const verdict  = normalizeVerdict(r.verdict);
   const score    = r.score || 0;
   const findings = r.findings || [];
@@ -241,16 +246,16 @@ function renderExecSummary(r) {
 
   // Overview paragraph
   html += `<p>
-    This analysis examined <strong style="font-family:var(--mono)">${escHtml(input)}</strong>
+    This analysis examined <strong class="mono">${escHtml(input)}</strong>
     as a <strong>${mode}</strong> indicator.
     The detection engine completed ${findings.length} check(s) and assigned a
     <strong style="color:${verdictColor}">${score}% risk score</strong>,
     resulting in a verdict of <strong style="color:${verdictColor}">${verdict}</strong>.
-    ${score >= 65
-      ? 'This score places the indicator in the <strong style="color:var(--danger)">high-risk</strong> category — immediate action is warranted.'
-      : score >= 31
-      ? 'This score places the indicator in the <strong style="color:var(--warning)">medium-risk</strong> category — further investigation is recommended.'
-      : 'This score places the indicator in the <strong style="color:var(--success)">low-risk</strong> category — no immediate threat detected.'}
+    ${verdict === 'MALICIOUS'
+      ? 'This score places the indicator in the <strong style="color:var(--danger)">high-risk</strong> category: immediate action is warranted.'
+      : verdict === 'SUSPICIOUS'
+      ? 'This score places the indicator in the <strong style="color:var(--warning)">medium-risk</strong> category: further investigation is recommended.'
+      : 'This score places the indicator in the <strong style="color:var(--success)">low-risk</strong> category: no immediate threat detected.'}
   </p>`;
 
   // Critical findings
@@ -258,7 +263,7 @@ function renderExecSummary(r) {
     html += `<p><strong style="color:var(--danger)">⚠ Critical Findings (${critical.length})</strong><br>`;
     html += critical.map(f => {
       let d = `<strong>${escHtml(f.name)}</strong>`;
-      if (f.evidence)       d += ` — <span style="font-family:var(--mono);color:var(--text2)">${escHtml(f.evidence)}</span>`;
+      if (f.evidence)       d += `; <span style="color:var(--text2)">${escHtml(f.evidence)}</span>`;
       if (f.description)    d += `. ${escHtml(f.description)}`;
       if (f.why_it_matters) d += ` <em style="color:var(--text3)">${escHtml(f.why_it_matters)}</em>`;
       return d;
@@ -271,7 +276,7 @@ function renderExecSummary(r) {
     html += `<p><strong style="color:var(--warning)">▲ High-Severity Findings (${high.length})</strong><br>`;
     html += high.map(f => {
       let d = `<strong>${escHtml(f.name)}</strong>`;
-      if (f.evidence)       d += ` — <span style="font-family:var(--mono);color:var(--text2)">${escHtml(f.evidence)}</span>`;
+      if (f.evidence)       d += `; <span style="color:var(--text2)">${escHtml(f.evidence)}</span>`;
       if (f.description)    d += `. ${escHtml(f.description)}`;
       if (f.why_it_matters) d += ` <em style="color:var(--text3)">${escHtml(f.why_it_matters)}</em>`;
       return d;
@@ -284,7 +289,7 @@ function renderExecSummary(r) {
     const others = [...medium, ...low];
     html += `<p><strong>Additional Indicators (${others.length})</strong><br>`;
     html += others.map(f =>
-      `<span style="color:var(--text3)">• ${escHtml(f.name)}${f.evidence ? ` (${escHtml(f.evidence)})` : ''} — ${escHtml(f.description || '')}</span>`
+      `<span style="color:var(--text3)">• ${escHtml(f.name)}${f.evidence ? ` (${escHtml(f.evidence)})` : ''}: ${escHtml(f.description || '')}</span>`
     ).join('<br>');
     html += `</p>`;
   }
@@ -296,9 +301,9 @@ function renderExecSummary(r) {
       <strong>Threat Scenario: ${escHtml(corr.scenario)}</strong><br>
       ${escHtml(corr.description)}
       ${corr.indicators && corr.indicators.length
-        ? `<br><span style="color:var(--text3);font-size:11px;">Indicators: ${corr.indicators.map(i => escHtml(i)).join(' → ')}</span>`
+        ? `<br><span style="color:var(--text3);font-size:var(--fs-xs);">Indicators: ${corr.indicators.map(i => escHtml(i)).join(' → ')}</span>`
         : ''}
-      ${corr.mitre ? `<br><span style="font-family:var(--mono);font-size:11px;color:var(--text3)">${escHtml(corr.mitre)}</span>` : ''}
+      ${corr.mitre ? `<br><span style="font-size:var(--fs-xs);color:var(--text3)">${escHtml(corr.mitre)}</span>` : ''}
     </p>`;
   }
 
@@ -306,18 +311,24 @@ function renderExecSummary(r) {
   if (r.intel_sources && Object.keys(r.intel_sources).length) {
     const sources = Object.values(r.intel_sources);
     const active  = sources.filter(s => s.available);
-    const noKey   = sources.filter(s => !s.available);
+    const failed  = sources.filter(s => !s.available && s.error);
+    const noKey   = sources.filter(s => !s.available && !s.error);
     html += `<p><strong>Threat Intelligence Coverage</strong><br>`;
     if (active.length) {
       html += active.map(s => {
-        const status = s.flagged
-          ? `<span style="color:var(--danger)">⚠ FLAGGED</span> — ${escHtml(s.detail || '')}`
-          : `<span style="color:var(--success)">✓ Clean</span> — ${escHtml(s.detail || '')}`;
-        return `• <strong>${escHtml(s.source)}</strong>: ${status}`;
+        const status = s.flagged ? `<span style="color:var(--danger)">⚠ FLAGGED</span>`
+                     : s.pending ? `<span style="color:var(--warning)">… Submitted</span>`
+                     : `<span style="color:var(--success)">✓ Not flagged</span>`;
+        return `• <strong>${escHtml(s.source)}</strong>: ${status}: ${escHtml(s.detail || '')}`;
       }).join('<br>');
+    } else {
+      html += `<span style="color:var(--warning)">No threat-intelligence source returned a result; the verdict is based on local heuristics only.</span>`;
+    }
+    if (failed.length) {
+      html += `<br><span style="color:var(--warning);font-size:var(--fs-xs);">Lookup failed: ${failed.map(s => escHtml(s.source + ' (' + s.error + ')')).join(', ')}</span>`;
     }
     if (noKey.length) {
-      html += `<br><span style="color:var(--text3);font-size:11px;">Not queried (no API key): ${noKey.map(s => escHtml(s.source)).join(', ')}</span>`;
+      html += `<br><span style="color:var(--text3);font-size:var(--fs-xs);">Not queried (no API key): ${noKey.map(s => escHtml(s.source)).join(', ')}</span>`;
     }
     html += `</p>`;
   }
@@ -330,21 +341,108 @@ function renderExecSummary(r) {
     </p>`;
   }
 
-  // AI Analysis button
-  html += `
+  html += aiSectionHtml();
+  return html;
+}
+
+// Deterministic summary built server-side (utils/summary.py): replaces the generic paragraph when present.
+// Wrap the server-chosen key phrases (s.highlights: IOCs, counts, attack terms, urgent wording) in <mark>.
+// Text is escaped first and phrases are matched in their escaped form, so nothing user-controlled becomes HTML.
+function highlightText(text, highlights) {
+  const safe = escHtml(text || '');
+  const list = (highlights || []).filter(h => h && h.text).sort((a, b) => b.text.length - a.text.length);
+  if (!list.length) return safe;
+  const kindOf = {};
+  list.forEach(h => { kindOf[escHtml(h.text)] = h.kind; });
+  const rx = new RegExp(list.map(h => escHtml(h.text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+  return safe.replace(rx, m => `<mark class="hl hl-${kindOf[m] || 'term'}">${m}</mark>`);
+}
+
+// ─── story (exec_summary.story): labelled paragraphs, certainty styling, ref chips ───
+const STORY_SECTIONS = [['domain_info', 'Domain Intelligence', 'domain'], ['country', 'IP Intelligence', 'IP'], ['input', null, null],
+  ['intel_sources', 'Threat Intelligence', 'intel'], ['score_explanation', 'Why This Score', 'score'], ['score', 'Why This Score', 'score'],
+  ['forensics', 'Email Forensics', 'email'], ['log_stats', 'Log Analysis Dashboard', 'log'], ['network_stats', 'Network Artifact Triage', 'network'],
+  ['redirect_trace', 'URL Deep-Dive', 'redirects'], ['enrichment', 'Automated Indicator Enrichment', 'enrichment'], ['findings', 'Detection Results', 'findings']];
+const CERTAINTY_TITLE = { observed: 'Observed: a value present in the result', inferred: 'Inferred: a rule-based conclusion',
+                          unknown: 'Could not be determined from this data' };
+
+function storyRefChip(ref) {
+  if (!ref || typeof ref !== 'object') return '';
+  if (Number.isInteger(ref.finding)) return `<button type="button" class="st-ref" onclick="jumpStoryRef('finding', ${ref.finding})" aria-label="Go to the related finding">finding</button>`;
+  if (Number.isInteger(ref.line)) return `<button type="button" class="st-ref" onclick="jumpStoryRef('line', ${ref.line})" aria-label="Go to log line ${ref.line}">line ${ref.line}</button>`;
+  if (ref.ts) return `<button type="button" class="st-ref" onclick="jumpStoryRef('section', 'Log Analysis Dashboard')" aria-label="Go to the log section">log</button>`;
+  const root = String(ref.field || '').split(/[.[]/)[0];
+  const hit = STORY_SECTIONS.find(([k]) => k === root);           // whitelist: only known section titles reach onclick
+  return hit && hit[1] ? `<button type="button" class="st-ref" onclick="jumpStoryRef('section', '${hit[1]}')" aria-label="Go to ${hit[1]}">${hit[2]}</button>` : '';
+}
+
+function jumpStoryRef(kind, val) {
+  let el = null;
+  const cardOf = prefix => [...document.querySelectorAll('#js-results .section-card')]
+    .find(c => ((c.querySelector('.section-title') || {}).textContent || '').startsWith(prefix));
+  if (kind === 'finding') {
+    el = document.querySelector(`#js-results .finding-card[data-finding-index="${Number(val)}"]`);
+    if (el) el.classList.add('open');
+  } else if (kind === 'line') {
+    const card = cardOf('Log Analysis Dashboard');
+    if (card) el = [...card.querySelectorAll('tr')].find(tr => (tr.firstElementChild || {}).textContent === String(val))
+                || [...card.querySelectorAll('.cmd-block')].find(b => (b.querySelector('.cmd-line') || {}).textContent === 'line ' + val) || card;
+  } else {
+    el = cardOf(String(val));
+  }
+  if (!el) return;
+  const card = el.closest('.section-card');
+  if (card) card.classList.remove('collapsed');
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('st-flash'); void el.offsetWidth; el.classList.add('st-flash');
+}
+
+function renderStory(story, highlights) {
+  const gloss = (html, s) => (typeof _gloss === 'function' ? _gloss(html, s.define) : html);
+  return `<div class="story">${story.map(sec => `
+      <section class="story-sec" data-section="${escHtml(sec.section)}">
+        <div class="xsum-label">${escHtml(sec.title)}</div>
+        <p class="story-p">${(sec.sentences || []).map(s => {
+          const c = CERTAINTY_TITLE[s.certainty] ? s.certainty : 'observed';
+          return `<span class="st st-${c}" title="${escHtml(CERTAINTY_TITLE[c])}">${gloss(richText(s.text, highlights), s)}${storyRefChip(s.ref)}</span>`;
+        }).join(' ')}</p>
+      </section>`).join('')}
+      <p class="story-key"><span class="st st-observed">Observed</span> · <span class="st st-inferred">Inferred</span> · <span class="st st-unknown">Could not be determined</span></p>
+    </div>`;
+}
+
+function renderStructuredSummary(s, verdict) {
+  const prio = p => (p || '').toLowerCase().replace(/\s+/g, '-');
+  const hl = t => richText(t, s.highlights);
+  const hasStory = Array.isArray(s.story) && s.story.length;
+  return `
+    <div class="xsum" data-verdict="${escHtml(normalizeVerdict(verdict || ''))}">
+      <p class="xsum-headline">${hl(s.headline)}</p>
+      ${(s.key_facts || []).length ? `<div class="xsum-facts">${s.key_facts.map(f =>
+        `<div class="xsum-fact"${f.title ? ` title="${escHtml(f.title)}"` : ''}><span>${escHtml(f.label)}</span><b>${escHtml(f.value)}</b></div>`).join('')}</div>` : ''}
+      ${hasStory ? renderStory(s.story, s.highlights) : ''}
+      ${!hasStory && (s.what_happened || []).length ? `<div class="xsum-label">What happened</div>
+        <ul class="xsum-list">${s.what_happened.map(b => `<li>${hl(b)}</li>`).join('')}</ul>` : ''}
+      ${!hasStory && s.why_it_matters ? `<div class="xsum-label">Why it matters</div><p class="xsum-why">${hl(s.why_it_matters)}</p>` : ''}
+      ${(s.do_now || []).length ? `<div class="xsum-label">Do now</div>
+        <ol class="xsum-actions">${s.do_now.map(a =>
+          `<li><span class="xsum-prio ${prio(a.priority)}">${escHtml(a.priority)}</span><span>${richText(a.action)}</span></li>`).join('')}</ol>` : ''}
+    </div>`;
+}
+
+function aiSectionHtml() {
+  return `
     <div id="ai-section" style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px;">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-        <span style="font-size:12px;font-weight:600;color:var(--text);"> The Analysis</span>
+        <span style="font-size:var(--fs-xs);font-weight:600;color:var(--text);">Analyst Narrative</span>
         <button onclick="generateAI()" id="ai-btn"
-          style="padding:4px 12px;background:var(--accent);color:#fff;border:none;border-radius:5px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">
+          style="padding:4px 12px;background:var(--accent);color:#fff;border:none;border-radius:5px;font-size:var(--fs-xs);font-weight:600;cursor:pointer;font-family:inherit;">
           Generate Analysis
         </button>
-        <span style="font-size:10px;color:var(--text3);">more explanation here</span>
+        <span class="ai-note">AI write-up via DeepSeek / Gemini / OpenRouter (whichever key is set), otherwise an offline score explanation</span>
       </div>
-      <div id="ai-result" style="display:none;font-size:12px;color:var(--text2);line-height:1.8;white-space:pre-wrap;"></div>
+      <div id="ai-result" class="ai-result" style="display:none;"></div>
     </div>`;
-
-  return html;
 }
 
 async function generateAI() {
@@ -356,7 +454,7 @@ async function generateAI() {
   btn.disabled = true;
   btn.textContent = 'Analyzing…';
   out.style.display = 'block';
-  out.textContent = 'DeepSeek is analyzing the threat indicators…';
+  out.textContent = 'Generating analysis…';
 
   try {
     const r = await fetch('/api/ai/analyze', {
@@ -372,7 +470,10 @@ async function generateAI() {
     });
     const d = await r.json();
     if (d.analysis) {
-      out.textContent = d.analysis;
+      const failed = (d.errors || []).length ? ` Failed: ${d.errors.join('; ')}.` : '';
+      out.innerHTML = richText(d.analysis + (d.source === 'local'
+        ? `\n\n(Offline explanation: no AI provider answered.${failed} Set DEEPSEEK_API_KEY or GEMINI_API_KEY in .env for a full narrative.)`
+        : `\n\nGenerated by ${d.provider_label || 'LLM'}.${failed ? ' Fallback used after:' + failed.replace(' Failed:', '') : ''} AI output can be wrong; verify against the findings above.`));
       btn.textContent = '✓ Done';
     } else {
       out.textContent = 'Error: ' + (d.error || 'AI unavailable');
@@ -387,15 +488,14 @@ async function generateAI() {
 }
 
 function renderFindings(findings) {
-  if (!findings.length) return '<div class="text-muted" style="font-size:12px;">No findings detected.</div>';
+  if (!findings.length) return '<div class="text-muted">No findings detected.</div>';
 
-  const sorted = [...findings].sort((a, b) => {
-    const order = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
-    return (order[a.severity] || 3) - (order[b.severity] || 3);
-  });
+  const order  = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+  const rank   = s => order[s] ?? 3;   // not `|| 3`: CRITICAL's rank is 0, which is falsy
+  const sorted = [...findings].sort((a, b) => rank(a.severity) - rank(b.severity));
 
   return `<div class="findings-list">${sorted.map((f, i) => `
-    <div class="finding-card" id="fc-${i}">
+    <div class="finding-card" id="fc-${i}" data-finding-index="${findings.indexOf(f)}">
       <div class="finding-header" onclick="toggleFinding(${i})">
         <span class="sev-badge ${f.severity}">${f.severity}</span>
         <span class="finding-name">${escHtml(f.name || '')}</span>
@@ -403,36 +503,35 @@ function renderFindings(findings) {
         <span class="finding-chevron">›</span>
       </div>
       <div class="finding-body">
-        ${f.evidence ? `<div class="finding-evidence">${escHtml(f.evidence)}</div>` : ''}
+        ${f.evidence ? `<div class="finding-evidence">${evidenceHtml(f)}</div>` : ''}
         ${f.description ? `
           <div class="finding-detail">
             <div class="finding-detail-label">Description</div>
-            <div class="finding-detail-text">${escHtml(f.description)}</div>
+            <div class="finding-detail-text">${richText(f.description)}</div>
           </div>` : ''}
         ${f.why_it_matters ? `
           <div class="finding-detail">
             <div class="finding-detail-label">Why It Matters</div>
-            <div class="finding-detail-text">${escHtml(f.why_it_matters)}</div>
+            <div class="finding-detail-text">${richText(f.why_it_matters)}</div>
           </div>` : ''}
         ${f.recommendation ? `
           <div class="finding-detail">
             <div class="finding-detail-label">Recommendation</div>
-            <div class="finding-detail-text rec">${escHtml(f.recommendation)}</div>
+            <div class="finding-detail-text rec">${richText(f.recommendation)}</div>
           </div>` : ''}
         ${f.false_positive_possibility ? `
           <div class="finding-detail">
             <div class="finding-detail-label">False Positive Possibility</div>
-            <div class="finding-detail-text">${escHtml(f.false_positive_possibility)}</div>
+            <div class="finding-detail-text">${richText(f.false_positive_possibility)}</div>
           </div>` : ''}
-        ${f.reference ? `<div class="finding-ref">${escHtml(f.reference)}</div>` : ''}
+        ${f.reference ? `<div class="finding-ref">${richText(f.reference)}</div>` : ''}
       </div>
     </div>`).join('')}
   </div>`;
 }
 
-function renderScoreBreakdown(rows) {
-  if (!rows.length) return '<div class="text-muted" style="font-size:12px;">No scoring data available.</div>';
-  const total = rows.reduce((s, r) => s + parseInt(r.points || '0'), 0);
+function renderScoreBreakdown(rows, score) {
+  if (!rows.length) return '<div class="text-muted" style="font-size:var(--fs-xs);">No scoring data available.</div>';
   return `
     <table class="breakdown-table">
       <thead><tr>
@@ -442,12 +541,12 @@ function renderScoreBreakdown(rows) {
         ${rows.map(r => `<tr>
           <td>${escHtml(r.source || '')}</td>
           <td><span class="sev-badge ${r.severity}">${r.severity}</span></td>
-          <td class="text-mono" style="font-size:10px;color:var(--text3);">${escHtml((r.detail||'').substring(0,40))}</td>
+          <td class="text-mono" style="font-size:var(--fs-xs);color:var(--text3);">${escHtml((r.detail||'').substring(0,40))}</td>
           <td class="breakdown-pts">${escHtml(r.points || '')}</td>
         </tr>`).join('')}
         <tr class="total-score-row">
-          <td colspan="3">Total Risk Score (normalized)</td>
-          <td>${Math.min(Math.round(total * 1.8), 97)}</td>
+          <td colspan="3">Final Risk Score (see "Why This Score?" for the exact attribution)</td>
+          <td>${score}</td>
         </tr>
       </tbody>
     </table>`;
@@ -488,7 +587,7 @@ function renderDomainSection(domainInfo, mode) {
   const items = Object.entries(domainInfo).map(([k, v]) => `
     <div class="domain-item">
       <div class="domain-key">${escHtml(k.replace(/_/g,' '))}</div>
-      <div class="domain-val">${escHtml(String(v || '—'))}</div>
+      <div class="domain-val">${escHtml(String(v || 'n/a'))}</div>
     </div>`).join('');
 
   return `
@@ -507,17 +606,19 @@ function renderDomainSection(domainInfo, mode) {
 function renderThreatIntelSection(sources) {
   if (!sources || !Object.keys(sources).length) return '';
   const cards = Object.values(sources).map(s => {
-    const available = s.available;
-    const flagged   = s.flagged;
     let statusClass = 'no-key';
-    let statusText  = 'No API key configured';
-    if (available && flagged)    { statusClass = 'flagged'; statusText = '⚠ Flagged as malicious'; }
-    else if (available && !flagged) { statusClass = 'clean'; statusText = '✓ Clean'; }
+    let statusText  = 'Not queried: no API key configured';
+    if (s.available && s.flagged)      { statusClass = 'flagged'; statusText = '⚠ Flagged'; }
+    else if (s.available && s.pending) { statusClass = 'pending'; statusText = '… Submitted (verdict pending)'; }
+    else if (s.available)              { statusClass = 'clean';   statusText = '✓ Not flagged'; }
+    else if (s.error)                  { statusClass = 'error';   statusText = '✕ Lookup failed'; }
 
+    const detail = s.detail || (!s.available && s.error ? s.error : '');
     return `<div class="intel-source-card">
       <div class="intel-source-name">${escHtml(s.source || '')}</div>
       <div class="intel-source-status ${statusClass}">${statusText}</div>
-      ${s.detail ? `<div class="intel-source-detail">${escHtml(s.detail)}</div>` : ''}
+      ${detail ? `<div class="intel-source-detail">${escHtml(detail)}</div>` : ''}
+      ${/^https:\/\//.test(s.result_url || '') ? `<div class="intel-source-detail"><a href="${escHtml(s.result_url)}" target="_blank" rel="noopener noreferrer">View result</a></div>` : ''}
     </div>`;
   }).join('');
 
@@ -555,8 +656,8 @@ function renderIOCSection(iocs) {
             <div class="ioc-items">
               ${items.map(item => `
                 <div class="ioc-item">
-                  ${escHtml(item)}
-                  <span class="ioc-copy" onclick="copyText('${escHtml(item).replace(/'/g,"\\'")}')">⎘ copy</span>
+                  <span class="ioc-value">${richText(item)}</span>
+                  <span class="ioc-copy" data-copy="${escHtml(item)}" onclick="copyText(this.dataset.copy)">⎘ copy</span>
                 </div>`).join('')}
             </div>
           </div>`).join('')}
@@ -612,9 +713,14 @@ function saveHistory(mode, val, result) {
     verdict: normalizeVerdict(result.verdict),
     score:   result.score,
     ts:      new Date().toISOString(),
+    case_number: result.case_number || '',
     result,
   });
-  localStorage.setItem('pl_history', JSON.stringify(history.slice(0, 100)));
+  // full results (raw emails, log stats) can exceed the ~5 MB localStorage quota; shrink instead of failing
+  for (const keep of [100, 50, 20, 5, 1]) {
+    try { localStorage.setItem('pl_history', JSON.stringify(history.slice(0, keep))); return; }
+    catch { /* quota exceeded; retry with fewer entries */ }
+  }
 }
 
 function getHistory() {
@@ -629,13 +735,13 @@ function filterHistory(query) {
   const history = getHistory();
   if (!query) { renderHistoryList(history); return; }
   const q = query.toLowerCase();
-  renderHistoryList(history.filter(h => h.input.toLowerCase().includes(q) || (h.verdict||'').toLowerCase().includes(q)));
+  renderHistoryList(history.filter(h => String(h.input || '').toLowerCase().includes(q) || (h.verdict||'').toLowerCase().includes(q)));
 }
 
 function renderHistoryList(items) {
   const el = document.getElementById('js-history-list');
   if (!items.length) {
-    el.innerHTML = '<div style="font-size:11px;color:var(--text3);padding:8px 4px;">No scans yet.</div>';
+    el.innerHTML = '<div style="font-size:var(--fs-xs);color:var(--text3);padding:8px 4px;">No scans yet.</div>';
     return;
   }
   el.innerHTML = items.map(h => {
@@ -652,9 +758,21 @@ function renderHistoryList(items) {
   }).join('');
 }
 
-function loadHistoryItem(id) {
+async function loadHistoryItem(id) {
   const h = getHistory().find(x => x.id === id);
   if (!h) return;
+  setActiveNav(document.getElementById('nav-main'));
+  // entries restored from the server only hold a summary; fetch the saved case for its findings
+  if (h.case_number && !(h.result.findings || []).length) {
+    try {
+      const r = await fetch('/api/case/' + encodeURIComponent(h.case_number));
+      if (r.ok) {
+        const c = await r.json();
+        h.result = { ...h.result, findings: Array.isArray(c.findings) ? c.findings : [], recommended_action: c.action,
+                     summary: `Saved case ${c.case_number} (${c.created_at} UTC). Only the findings were stored; re-run the analysis for full detail.` };
+      }
+    } catch { /* show what we have */ }
+  }
   currentResult = h.result;
   renderResult(h.result);
 }
@@ -683,16 +801,18 @@ async function loadServerHistory() {
       // Merge server history into local if local is empty
       const local = getHistory();
       if (!local.length) {
-        const mapped = d.cases.map(c => ({
-          id:      c.id || Date.now(),
+        const base = Date.now();
+        const mapped = d.cases.map((c, i) => ({
+          id:      base - i,                       // unique per entry so each one opens its own case
           mode:    c.type,
           input:   c.input,
           verdict: normalizeVerdict(c.verdict),
           score:   c.score,
-          ts:      c.created_at,
-          result:  { verdict: c.verdict, score: c.score, mode: c.type, input: c.input, findings: [] },
+          ts:      /Z|[+-]\d\d:\d\d$/.test(c.created_at) ? c.created_at : c.created_at + 'Z',   // stored as UTC
+          case_number: c.case_number,
+          result:  { verdict: c.verdict, score: c.score, mode: c.type, input: c.input, findings: [], case_number: c.case_number },
         }));
-        localStorage.setItem('pl_history', JSON.stringify(mapped));
+        try { localStorage.setItem('pl_history', JSON.stringify(mapped)); } catch { /* storage unavailable */ }
         renderHistoryList(mapped);
       }
     }
@@ -723,7 +843,9 @@ async function runTool(tool) {
     });
     const d = await r.json();
 
-    if (tool === 'decode' && d.results) {
+    if (!r.ok) {
+      resEl.textContent = 'Error: ' + (d.error || 'Request failed');
+    } else if (tool === 'decode' && d.results) {
       resEl.textContent = d.results.map(x => `[${x.method}] ${x.result}`).join('\n');
     } else if (tool === 'extract' && d.iocs) {
       const lines = [];
@@ -732,7 +854,9 @@ async function runTool(tool) {
       }
       resEl.textContent = lines.join('\n') || 'No IOCs found.';
     } else if (tool === 'hashcrack' && d) {
-      resEl.textContent = d.found ? `[${d.hash_type}] ${d.plaintext}` : `[${d.hash_type}] Not found in database.`;
+      resEl.textContent = d.found
+        ? `[${d.hash_type}] Plaintext: "${d.plaintext}"\n(${d.source})`
+        : `[${d.hash_type}] Not a common password; checked ${d.source}.`;
     } else {
       resEl.textContent = JSON.stringify(d, null, 2);
     }
@@ -742,28 +866,146 @@ async function runTool(tool) {
 }
 
 // ─── ACTIVITY FEED ────────────────────────────────────────────────
-function addActivity(color, text) {
-  const feed = document.getElementById('js-activity-feed');
-  const time = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-  const item = document.createElement('div');
-  item.className = 'activity-item';
-  item.innerHTML = `<div class="activity-dot ${color}"></div>
-    <div class="activity-text">${escHtml(text)}</div>
-    <div class="activity-time">${time}</div>`;
-  feed.insertBefore(item, feed.firstChild);
-  // Keep feed at max 20 items
-  while (feed.children.length > 20) feed.removeChild(feed.lastChild);
+const ACTIVITY_MAX = 50;
+const ACTIVITY_MODULES = { url: 'URL', email: 'EMAIL', logs: 'LOGS', network: 'NET', hash: 'HASH', ip: 'IP' };
+let activityEntries = [];   // newest first: { id, color, kind, text, time, module, result }
+let activityFilter  = 'all';
+let activitySeq     = 0;
+
+// one-line preview of an indicator; raw emails/logs can be huge, so cap it rather than letting CSS clip it
+function activityLabel(s, max = 160) {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  return t.length > max ? t.substring(0, max) + '…' : t;
 }
+
+// opts: { module:'url'|'email'|..., result: analysis result (makes the entry clickable) }
+function addActivity(color, text, opts = {}) {
+  const result  = opts.result || null;
+  const verdict = result ? normalizeVerdict(result.verdict) : '';
+  const kind = verdict === 'MALICIOUS'  ? 'malicious'
+             : verdict === 'SUSPICIOUS' ? 'suspicious'
+             : verdict                  ? 'benign'
+             : color === 'red'          ? 'error' : 'info';
+  activityEntries.unshift({
+    id: ++activitySeq,
+    color, kind, text, result,
+    module: ACTIVITY_MODULES[opts.module] || (opts.module ? String(opts.module).toUpperCase() : ''),
+    time: new Date().toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+  });
+  if (activityEntries.length > ACTIVITY_MAX) activityEntries.length = ACTIVITY_MAX;
+  renderActivity(activitySeq);
+}
+
+function renderActivity(newId) {
+  const feed = document.getElementById('js-activity-feed');
+  if (!feed) return;
+  document.getElementById('js-activity-count').textContent = activityEntries.length;
+  const shown = activityFilter === 'all' ? activityEntries : activityEntries.filter(e => e.kind === activityFilter);
+  if (!shown.length) {
+    feed.innerHTML = `<div class="activity-empty">${activityEntries.length ? 'No matching activity.' : 'No activity yet.'}</div>`;
+    return;
+  }
+  feed.innerHTML = shown.map(e => `
+    <div class="activity-item${e.result ? ' clickable' : ''}${e.id === newId ? ' is-new' : ''}" data-id="${e.id}"
+         ${e.result ? `onclick="openActivityResult(${e.id})" role="button" tabindex="0" title="Reload this result"` : ''}>
+      <div class="activity-dot ${escHtml(e.color)}"></div>
+      <div class="activity-main">
+        <div class="activity-meta">
+          <span class="activity-time">${e.time}</span>
+          ${e.module ? `<span class="activity-badge">${escHtml(e.module)}</span>` : ''}
+        </div>
+        <div class="activity-text">${escHtml(e.text)}</div>
+      </div>
+    </div>`).join('');
+  if (newId) feed.scrollTop = 0;
+}
+
+function openActivityResult(id) {
+  const e = activityEntries.find(x => x.id === id);
+  if (!e || !e.result) return;
+  currentResult = e.result;
+  renderResult(e.result);
+  const label = document.getElementById('js-scan-id-label');
+  if (label) label.textContent = e.result.scan_id ? 'Scan ID: ' + e.result.scan_id : '';
+}
+
+function setActivityFilter(filter) {
+  activityFilter = filter;
+  document.querySelectorAll('.activity-chip').forEach(c => c.classList.toggle('active', c.dataset.filter === filter));
+  renderActivity();
+}
+
+function clearActivity() {
+  activityEntries = [];
+  renderActivity();
+}
+
+function toggleActivityPanel(force) {
+  const section = document.getElementById('js-activity-section');
+  if (!section) return;
+  const collapsed = typeof force === 'boolean' ? force : !section.classList.contains('collapsed');
+  section.classList.toggle('collapsed', collapsed);
+  document.getElementById('js-activity-toggle').setAttribute('aria-expanded', String(!collapsed));
+  try { localStorage.setItem('pl_activity_collapsed', collapsed ? '1' : '0'); } catch { /* storage unavailable */ }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  try { if (localStorage.getItem('pl_activity_collapsed') === '1') toggleActivityPanel(true); } catch { /* storage unavailable */ }
+  const feed = document.getElementById('js-activity-feed');
+  if (feed) feed.addEventListener('keydown', ev => {
+    const item = ev.target.closest && ev.target.closest('.activity-item.clickable');
+    if (item && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); openActivityResult(Number(item.dataset.id)); }
+  });
+  if (!activityEntries.length) addActivity('blue', 'System ready. Submit an indicator to begin analysis.');
+});
 
 // ─── MISC VIEWS ─────────────────────────────────────────────────
-function showMainView() {
+function setActiveNav(btn) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-  event.currentTarget.classList.add('active');
+  if (btn) btn.classList.add('active');
 }
 
-function showStats() {
-  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-  event.currentTarget.classList.add('active');
+const EMPTY_STATE_HTML = `
+  <div class="empty-state">
+    <div class="empty-icon"></div>
+    <div class="empty-title">No active analysis</div>
+    <div class="empty-sub">Submit a URL, email, hash, IP address, log or network artifact to begin threat analysis.</div>
+  </div>`;
+
+function showMainView(btn) {
+  setActiveNav(btn || document.getElementById('nav-main'));
+  if (currentResult) renderResult(currentResult);
+  else document.getElementById('js-results').innerHTML = EMPTY_STATE_HTML;
+}
+
+async function showStats(btn) {
+  setActiveNav(btn || document.getElementById('nav-stats'));
+  const el = document.getElementById('js-results');
+  el.innerHTML = '<div class="empty-state"><div class="empty-title">Loading statistics…</div></div>';
+  try {
+    const [st, rc] = await Promise.all([
+      fetch('/api/cases/stats').then(r => r.json()),
+      fetch('/api/cases/recent?limit=25').then(r => r.json()),
+    ]);
+    const total = st.total || 0;
+    const pct = n => total ? Math.round(n / total * 100) + '%' : '0%';
+    const rows = (rc.cases || []).map(c => `<tr>
+        <td>${escHtml(c.case_number || '')}</td><td>${escHtml((c.type || '').toUpperCase())}</td>
+        <td><span class="history-verdict ${escHtml(normalizeVerdict(c.verdict))}">${escHtml(normalizeVerdict(c.verdict))}</span></td>
+        <td>${c.score}</td><td>${escHtml(String(c.input || '').substring(0, 70))}</td><td>${escHtml(c.created_at || '')}</td></tr>`).join('');
+    el.innerHTML =
+      sec('Case Statistics', kv([
+        ['Total cases', total], ['Today (UTC)', st.today || 0],
+        ['Malicious', `${st.malicious || 0} (${pct(st.malicious || 0)})`],
+        ['Suspicious', `${st.suspicious || 0} (${pct(st.suspicious || 0)})`],
+        ['Benign', `${st.benign || 0} (${pct(st.benign || 0)})`],
+      ]) + '<p style="font-size:var(--fs-xs);color:var(--text3)">Counts come from this server instance\'s case database (ephemeral on serverless hosts).</p>') +
+      sec('Recent Cases', rows
+        ? `<table class="kv-table"><tr><th>Case</th><th>Type</th><th>Verdict</th><th>Score</th><th>Input</th><th>Created (UTC)</th></tr>${rows}</table>`
+        : '<p style="color:var(--text3)">No cases recorded yet.</p>', `${(rc.cases || []).length} shown`);
+  } catch (e) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-title">Could not load statistics</div><div class="empty-sub">${escHtml(e.message)}</div></div>`;
+  }
 }
 
 // ─── UTILITIES ───────────────────────────────────────────────────
