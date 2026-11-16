@@ -1,0 +1,10 @@
+# Pivot engine limits (conservative defaults). Requests may lower/raise these only up to the hard maximums in code.
+pivot:
+  max_depth: 1
+  max_nodes: 25
+  max_requests: 20
+  max_seconds: 20
+  per_call_timeout: 6
+  workers: 4
+# Extra HTTPS hosts YAML provider recipes may call (admin-controlled; defaults are in code).
+allowed_hosts: []

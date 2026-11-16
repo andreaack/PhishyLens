@@ -1,0 +1,32 @@
+# AlienVault OTX passive DNS for pivoting (reputation comes from the native OTX provider).
+provider:
+  name: otx_passive_dns
+  display: "OTX (passive DNS)"
+  purpose: "Historical domain/IP resolutions"
+  enabled: true
+  base_url: "https://otx.alienvault.com/api/v1/indicators"
+  rate_per_min: 20
+  timeout: 8
+  authentication:
+    type: header
+    header_name: "X-OTX-API-KEY"
+    env: OTX_API_KEY
+  endpoints:
+    ipv4:
+      path: "/IPv4/{identifier}/passive_dns"
+      neutral: true
+      detail: "Passive DNS retrieved"
+      pivots:
+        - relation: resolves-to
+          type: domain
+          source: "$.passive_dns[*].hostname"
+          direction: in
+    domain:
+      path: "/domain/{identifier}/passive_dns"
+      neutral: true
+      detail: "Passive DNS retrieved"
+      pivots:
+        - relation: resolves-to
+          type: ipv4
+          source: "$.passive_dns[*].address"
+          direction: out

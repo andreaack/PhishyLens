@@ -1,0 +1,32 @@
+# Shodan InternetDB: keyless, exposed-infrastructure context for public IPs.
+# Recipe schema (PhishyLens): see intel/providers/yaml_provider.py. Secrets are referenced by env-var NAME only.
+provider:
+  name: shodan_internetdb
+  display: "Shodan InternetDB"
+  purpose: "Exposed ports, hostnames and known CVEs for an IP (context, not a reputation verdict)"
+  enabled: true
+  base_url: "https://internetdb.shodan.io"
+  rate_per_min: 30
+  timeout: 6
+  authentication:
+    type: none
+  endpoints:
+    ipv4:
+      method: GET
+      path: "/{identifier}"
+      neutral: true
+      not_found_status: [404]
+      detail: "Open ports: {ports}; CVEs: {vulns}"
+      extract:
+        ports: "$.ports"
+        vulns: "$.vulns"
+        tags: "$.tags"
+      pivots:
+        - relation: resolves-to      # hostname --resolves-to--> this IP
+          type: domain
+          source: "$.hostnames"
+          direction: in
+        - relation: related-to
+          type: vulnerability
+          source: "$.vulns"
+          direction: out

@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PhishyLens</title>
+  <meta name="theme-color" content="#0a0d14">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16x16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="500x500" href="/static/favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
+  <link rel="preload" href="/static/fonts/Inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/tokens.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/display.js"></script>
+</head>
+<body>
+<div class="app-shell">
+
+ <!-- ─── TOPBAR ─────────────────────────────────────── -->
+<header class="topbar">
+  <div class="topbar-brand">
+    <img class="glitch-fish brand-logo" src="/static/apple-touch-icon.png" alt="PhishyLens logo" width="28" height="28">
+    <span class="glitch" data-text="PhishyLens">PhishyLens</span>
+  </div>
+
+  <div class="topbar-right">
+    <label class="defang-toggle" title="Show URLs, domains, IPs and e-mail addresses defanged (hxxp://, evil[.]com) in results, copied text and exports. API data is never changed.">
+      <input type="checkbox" id="js-defang-toggle" checked>
+      <span class="defang-switch" aria-hidden="true"></span>
+      <span class="defang-text">Defang IOCs</span>
+    </label>
+    <div class="ui-controls">
+      <button type="button" class="ui-btn rp-toggle" id="js-rp-toggle" aria-expanded="false" aria-controls="js-right-panel" title="Statistics, activity and analyst tools">
+        <span aria-hidden="true">☰</span><span class="rp-toggle-text">Tools</span>
+      </button>
+      <button type="button" class="ui-btn" id="js-about-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="js-about-pop" title="What PhishyLens is and how to use it">
+        <span aria-hidden="true">?</span><span class="ui-btn-text">About</span>
+      </button>
+      <button type="button" class="ui-btn" id="js-display-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="js-display-pop" title="Reading comfort and theme">
+        <span aria-hidden="true">Aa</span><span class="ui-btn-text">Display</span>
+      </button>
+      <button type="button" class="ui-btn" id="js-legend-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="js-legend-pop" title="What the highlight colours mean">
+        <span aria-hidden="true">◐</span><span class="ui-btn-text">Color guide</span>
+      </button>
+    </div>
+    <div class="ui-pop about-pop" id="js-about-pop" role="dialog" aria-label="About PhishyLens" hidden>
+      <h3>What is PhishyLens?</h3>
+      <p>A threat-analysis workbench for phishing and security triage. Give it a suspicious artifact and it returns a verdict, a risk score and the evidence behind it.</p>
+      <h3>What you can analyze</h3>
+      <ul class="about-list">
+        <li><strong>URL</strong> redirects, lookalike domains, reputation</li>
+        <li><strong>Email</strong> headers, SPF/DKIM/DMARC, attachments</li>
+        <li><strong>Hash</strong> file hash reputation</li>
+        <li><strong>IP address</strong> abuse reports and geolocation</li>
+        <li><strong>Logs</strong> web attacks, brute force, encoded PowerShell</li>
+        <li><strong>Network</strong> Nmap and packet-capture exports</li>
+      </ul>
+      <h3>How to use it</h3>
+      <ol class="about-list">
+        <li>Pick a tab, paste or upload the artifact, press Analyze.</li>
+        <li>Read the verdict first, then the findings and the score breakdown.</li>
+        <li>Export a report, or reopen past scans from Scan history.</li>
+      </ol>
+      <p class="about-note">Defang IOCs keeps links and addresses safe to copy. Use Color guide to see what each highlight color means and Tools for the decoder, IOC extractor and hash lookup.</p>
+    </div>
+    <div class="ui-pop" id="js-display-pop" role="dialog" aria-label="Display settings" hidden>
+      <h3>Reading comfort</h3>
+      <div class="seg" role="group" aria-label="Reading comfort">
+        <button type="button" data-set-comfort="compact" aria-pressed="false">Compact</button>
+        <button type="button" data-set-comfort="comfortable" aria-pressed="true">Comfortable</button>
+        <button type="button" data-set-comfort="large" aria-pressed="false">Large text</button>
+      </div>
+    </div>
+    <div class="ui-pop" id="js-legend-pop" role="dialog" aria-label="Color guide" hidden>
+      <h3>Severity</h3>
+      <ul class="legend-list">
+        <li><span class="hl hl-sev-critical">CRITICAL</span> Act immediately</li>
+        <li><span class="hl hl-sev-high">HIGH</span> Act today</li>
+        <li><span class="hl hl-sev-medium">MEDIUM</span> Investigate</li>
+        <li><span class="hl hl-sev-low">LOW</span> Informational</li>
+        <li><span class="hl hl-sev-benign">BENIGN</span> No threat found</li>
+      </ul>
+      <h3>Technical values</h3>
+      <ul class="legend-list">
+        <li><span class="hl hl-ip">10.0.0.5</span> IP address / host</li>
+        <li><span class="hl hl-domain">example.com</span> Domain or e-mail</li>
+        <li><span class="hl hl-url">hxxp://site/x</span> URL</li>
+        <li><span class="hl hl-hash">d41d8cd9…</span> File hash</li>
+        <li><span class="hl hl-mitre">T1110</span> MITRE ATT&amp;CK / CVE</li>
+        <li><span class="hl hl-cmd">powershell</span> Command / payload</li>
+        <li><span class="hl hl-secret">********</span> Masked secret</li>
+        <li><span class="hl hl-num">97%</span> Key number</li>
+        <li><mark class="hl-match">union select</mark> Matched part of a log line</li>
+      </ul>
+    </div>
+    <button type="button" class="ui-btn theme-btn" id="js-theme-btn" title="Switch between dark and light mode" aria-label="Switch to light mode">
+      <span class="theme-icon" aria-hidden="true">☀</span><span class="ui-btn-text theme-text">Light</span>
+    </button>
+  </div>
+</header>
+
+  <!-- ─── SIDEBAR ─────────────────────────────────────── -->
+  <aside class="sidebar">
+    <nav class="sidebar-nav">
+      <span class="nav-label">Analysis</span>
+      <button class="nav-item active" id="nav-main" onclick="showMainView(this)">
+        <span class="nav-icon"></span>New analysis
+      </button>
+
+      <span class="nav-label">Workspace</span>
+      <button class="nav-item" id="nav-stats" onclick="showStats(this)">
+        <span class="nav-icon"></span>Statistics
+        <span class="nav-badge" id="js-total-count">0</span>
+      </button>
+      <button class="nav-item" id="nav-system" onclick="showSystem(this)">
+        <span class="nav-icon"></span>System health
+      </button>
+    </nav>
+
+    <div class="sidebar-history">
+      <div class="history-header">
+        <span class="history-title">Scan history</span>
+      </div>
+      <input class="history-search" type="text" placeholder="Search history..." id="js-history-search" oninput="filterHistory(this.value)">
+      <div class="history-list" id="js-history-list">
+        <div class="activity-empty">No scans yet.</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ─── MAIN ─────────────────────────────────────────── -->
+  <main class="main">
+
+    <!-- Analysis Form -->
+    <div class="analysis-form">
+      <div class="form-header">
+        <span class="form-title">Start analysis</span>
+        <span class="form-subtitle" id="js-scan-id-label"></span>
+      </div>
+
+      <div class="analysis-tabs">
+        <button class="tab-btn active" onclick="switchTab('url',this)">URL</button>
+        <button class="tab-btn" onclick="switchTab('email',this)">Email</button>
+        <button class="tab-btn" onclick="switchTab('hash',this)">Hash</button>
+        <button class="tab-btn" onclick="switchTab('ip',this)">IP address</button>
+        <button class="tab-btn" onclick="switchTab('logs',this)">Logs</button>
+        <button class="tab-btn" onclick="switchTab('network',this)">Network</button>
+      </div>
+
+      <div id="tab-url" class="tab-panel active">
+        <div class="input-row">
+          <input class="input-field" type="text" id="url-input" placeholder="https://suspicious-site.example.com" />
+          <button class="btn-analyze" id="url-btn" onclick="runAnalysis('url')">
+            <span class="btn-text">Analyze</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="tab-email" class="tab-panel">
+        <div class="input-row">
+          <textarea class="input-field" id="email-input" placeholder="Paste raw email headers and body here..."></textarea>
+          <button class="btn-analyze" id="email-btn" onclick="runAnalysis('email')">
+            <span class="btn-text">Analyze</span>
+          </button>
+        </div>
+        <div class="file-row">
+          <label class="file-pick">📎 Upload .eml file
+            <input type="file" id="email-file" accept=".eml,.txt,message/rfc822" onchange="runEmailFile(this)" hidden>
+          </label>
+          <span class="file-hint">Extracts Return-Path, X-Originating-IP, Received chain, SPF/DKIM/DMARC, attachments + hashes.</span>
+        </div>
+      </div>
+
+      <div id="tab-hash" class="tab-panel">
+        <div class="input-row">
+          <input class="input-field" type="text" id="hash-input" placeholder="MD5, SHA-1, or SHA-256 hash" />
+          <button class="btn-analyze" id="hash-btn" onclick="runAnalysis('hash')">
+            <span class="btn-text">Analyze</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="tab-ip" class="tab-panel">
+        <div class="input-row">
+          <input class="input-field" type="text" id="ip-input" placeholder="192.168.1.1 or 8.8.8.8" />
+          <button class="btn-analyze" id="ip-btn" onclick="runAnalysis('ip')">
+            <span class="btn-text">Analyze</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="tab-logs" class="tab-panel">
+        <div class="input-row">
+          <textarea class="input-field" id="logs-input" placeholder="Paste Syslog / auth.log, Nginx/Apache access log, JSON/NDJSON events, or PowerShell/Windows event text..."></textarea>
+          <button class="btn-analyze" id="logs-btn" onclick="runForensics('logs')">
+            <span class="btn-text">Analyze</span>
+          </button>
+        </div>
+        <div class="file-row">
+          <label class="file-pick">📎 Upload log file (max 4 MB)
+            <input type="file" id="logs-file" accept=".log,.txt,.json,.ndjson,.csv" hidden onchange="runForensics('logs')">
+          </label>
+          <span class="file-hint">Detects SQLi, XSS, path traversal, command injection, brute force, encoded PowerShell, download cradles.</span>
+        </div>
+      </div>
+
+      <div id="tab-network" class="tab-panel">
+        <div class="input-row">
+          <textarea class="input-field" id="network-input" placeholder="Paste Nmap output (-oN / -oG) or a Wireshark/tshark text or CSV export..."></textarea>
+          <button class="btn-analyze" id="network-btn" onclick="runForensics('network')">
+            <span class="btn-text">Analyze</span>
+          </button>
+        </div>
+        <div class="file-row">
+          <label class="file-pick">📎 Upload scan / capture export
+            <input type="file" id="network-file" accept=".txt,.nmap,.gnmap,.csv,.log" hidden onchange="runForensics('network')">
+          </label>
+          <span class="file-hint">Flags risky ports, vulnerable banners, port scans, cleartext creds, DNS tunnelling.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Analysis Pipeline -->
+    <div class="pipeline-bar" id="js-pipeline">
+      <div class="pipeline-steps" id="js-pipeline-steps"></div>
+    </div>
+
+    <!-- Results -->
+    <div class="results-area" id="js-results">
+      <div class="empty-state">
+        <div class="empty-icon"></div>
+        <div class="empty-title">No active analysis</div>
+        <div class="empty-sub">Submit a URL, email, hash, IP address, log or network artifact to begin threat analysis.</div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ─── RIGHT PANEL ──────────────────────────────────── -->
+  <aside class="right-panel" id="js-right-panel" aria-label="Statistics, activity and analyst tools">
+
+    <div class="panel-section">
+      <div class="panel-title">Statistics</div>
+      <div class="stats-total">
+        <div class="stat-num" id="js-stat-total">0</div>
+        <div class="stat-label">Total scans</div>
+      </div>
+      <div class="stats-bar" role="img" aria-label="Share of scans by verdict" id="js-stats-bar">
+        <span class="seg-mal" id="js-bar-malicious"></span><span class="seg-sus" id="js-bar-suspicious"></span><span class="seg-ben" id="js-bar-benign"></span>
+      </div>
+      <ul class="stats-rows">
+        <li class="stats-row mal"><span class="dot"></span><span class="lbl">Malicious</span><span class="cnt" id="js-stat-malicious">0</span><span class="pct" id="js-pct-malicious">0%</span></li>
+        <li class="stats-row sus"><span class="dot"></span><span class="lbl">Suspicious</span><span class="cnt" id="js-stat-suspicious">0</span><span class="pct" id="js-pct-suspicious">0%</span></li>
+        <li class="stats-row ben"><span class="dot"></span><span class="lbl">Benign</span><span class="cnt" id="js-stat-benign">0</span><span class="pct" id="js-pct-benign">0%</span></li>
+      </ul>
+    </div>
+
+    <div class="panel-section activity-section" id="js-activity-section">
+      <div class="activity-header">
+        <button type="button" class="activity-toggle" id="js-activity-toggle" onclick="toggleActivityPanel()" aria-expanded="true" aria-controls="js-activity-body">
+          <span class="activity-chevron">▾</span>
+          <span class="panel-title">Live activity</span>
+          <span class="activity-count" id="js-activity-count">0</span>
+        </button>
+        <button type="button" class="activity-clear" onclick="clearActivity()" title="Clear activity">Clear</button>
+      </div>
+      <div class="activity-body" id="js-activity-body">
+        <div class="activity-filters" role="group" aria-label="Filter activity">
+          <button type="button" class="activity-chip active" data-filter="all" onclick="setActivityFilter('all')">All</button>
+          <button type="button" class="activity-chip" data-filter="malicious" onclick="setActivityFilter('malicious')">Malicious</button>
+          <button type="button" class="activity-chip" data-filter="suspicious" onclick="setActivityFilter('suspicious')">Suspicious</button>
+          <button type="button" class="activity-chip" data-filter="error" onclick="setActivityFilter('error')">Errors</button>
+        </div>
+        <div class="activity-feed" id="js-activity-feed" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div class="panel-section panel-tools">
+      <div class="panel-title">Analyst tools</div>
+
+      <div class="tool-group">
+        <div class="tool-label">Decode / Deobfuscate</div>
+        <input class="tool-input" id="decode-input" type="text" placeholder="Base64, Hex, URL-encoded...">
+        <button class="btn-tool" onclick="runTool('decode')">Decode</button>
+        <div class="tool-result" id="decode-result"></div>
+      </div>
+
+      <div class="tool-group">
+        <div class="tool-label">IOC extractor</div>
+        <textarea class="tool-input tool-area" id="extract-input" placeholder="Paste raw text..."></textarea>
+        <button class="btn-tool" onclick="runTool('extract')">Extract IOCs</button>
+        <div class="tool-result" id="extract-result"></div>
+      </div>
+
+      <div class="tool-group">
+        <div class="tool-label">Hash lookup (common passwords)</div>
+        <input class="tool-input" id="hashcrack-input" type="text" placeholder="MD5 / SHA-1 / SHA-256 hash...">
+        <button class="btn-tool" onclick="runTool('hashcrack')">Lookup</button>
+        <div class="tool-result" id="hashcrack-result"></div>
+      </div>
+    </div>
+
+  </aside>
+
+</div>
+
+<div class="dev-credit" role="contentinfo">Developed by <strong>Dreaith</strong></div>
+
+<div id="toast"></div>
+
+<script src="/static/script.js"></script>
+<script src="/static/highlight.js"></script>
+<script src="/static/forensics.js"></script>
+<script src="/static/mitre.js"></script>
+<script src="/static/insights.js"></script>
+<script src="/static/sigma.js"></script>
+<script src="/static/report.js"></script>
+<script src="/static/visualmap.js"></script>
+<script src="/static/details.js"></script>
+<script src="/static/intel_graph.js"></script>
+<script src="/static/intel.js"></script>
+<script src="/static/defang.js"></script>
+</body>
+</html>

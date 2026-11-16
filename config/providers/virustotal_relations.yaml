@@ -1,0 +1,45 @@
+# VirusTotal relationship endpoints (passive DNS / contacted domains) used for pivoting only.
+# Reputation verdicts come from the native VirusTotal provider; this recipe never votes.
+provider:
+  name: virustotal_relations
+  display: "VirusTotal (relations)"
+  purpose: "Passive DNS resolutions and contacted domains"
+  enabled: true
+  base_url: "https://www.virustotal.com/api/v3"
+  rate_per_min: 4
+  timeout: 8
+  authentication:
+    type: header
+    header_name: "x-apikey"
+    env: VIRUSTOTAL_API_KEY
+  endpoints:
+    ipv4:
+      path: "/ip_addresses/{identifier}/resolutions"
+      query: {limit: 10}
+      neutral: true
+      detail: "Passive DNS resolutions retrieved"
+      pivots:
+        - relation: resolves-to
+          type: domain
+          source: "$.data[*].attributes.host_name"
+          direction: in
+    domain:
+      path: "/domains/{identifier}/resolutions"
+      query: {limit: 10}
+      neutral: true
+      detail: "Passive DNS resolutions retrieved"
+      pivots:
+        - relation: resolves-to
+          type: ipv4
+          source: "$.data[*].attributes.ip_address"
+          direction: out
+    hash:
+      path: "/files/{identifier}/contacted_domains"
+      query: {limit: 10}
+      neutral: true
+      detail: "Contacted domains retrieved"
+      pivots:
+        - relation: related-to
+          type: domain
+          source: "$.data[*].id"
+          direction: out
